@@ -1,0 +1,150 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: "E2E base URL (e.g., App Runner endpoint)"
+        required: false
+        type: string
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-test.txt
+      - name: Run unit + integration tests
+        run: pytest
+
+  data-quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-test.txt
+      - name: Run data quality tests
+        run: pytest -m data_quality
+
+  aws:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-test.txt
+      - name: Run AWS validation tests
+        run: pytest -m aws
+
+  contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-test.txt
+      - name: Run contract tests
+        run: pytest -m contract
+
+  e2e:
+    runs-on: ubuntu-latest
+    if: >
+      github.event_name == 'pull_request' ||
+      github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && inputs.base_url != '') ||
+      (github.event_name != 'pull_request' && secrets.E2E_BASE_URL != '')
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-test.txt
+      - name: Start inventory stub
+        env:
+          PORT: 9000
+        run: |
+          uvicorn tests.support.inventory_stub:app --host 0.0.0.0 --port 9000 &
+      - name: Start orders service
+        env:
+          DATABASE_URL: sqlite:///./ci.db
+          INVENTORY_URL: http://localhost:9000
+          JWT_SECRET: ci-jwt-secret
+          JWT_ISSUER: orders-service
+          JWT_AUDIENCE: orders-clients
+          JWT_ALGORITHM: HS256
+          RATE_LIMIT_MAX: "0"
+        run: |
+          uvicorn app.main:app --host 0.0.0.0 --port 8000 &
+      - name: Wait for services
+        run: |
+          python - <<'PY'
+          import time
+          import httpx
+          import jwt
+          now = int(time.time())
+          token = jwt.encode(
+              {
+                  "sub": "ci-e2e",
+                  "iss": "orders-service",
+                  "aud": "orders-clients",
+                  "iat": now,
+                  "exp": now + 3600,
+                  "scope": "health:read orders:read orders:write",
+              },
+              "ci-jwt-secret",
+              algorithm="HS256",
+          )
+          for _ in range(30):
+              try:
+                  resp = httpx.get(
+                      "http://localhost:8000/health",
+                      timeout=1.0,
+                      headers={"Authorization": f"Bearer {token}"},
+                  )
+                  if resp.status_code == 200:
+                      print("orders-service ready")
+                      break
+              except Exception:
+                  pass
+              time.sleep(1)
+          else:
+              raise SystemExit("orders-service did not become ready")
+          PY
+      - name: Run E2E tests
+        env:
+          BASE_URL: ${{ inputs.base_url || secrets.E2E_BASE_URL || 'http://localhost:8000' }}
+          JWT_SECRET: ci-jwt-secret
+          JWT_ISSUER: orders-service
+          JWT_AUDIENCE: orders-clients
+          JWT_ALGORITHM: HS256
+        run: pytest -m e2e

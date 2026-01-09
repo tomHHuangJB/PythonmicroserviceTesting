@@ -1,0 +1,13 @@
+{
+  "type": "object",
+  "required": ["type", "title", "status", "detail", "instance", "request_id"],
+  "properties": {
+    "type": { "type": "string" },
+    "title": { "type": "string" },
+    "status": { "type": "integer" },
+    "detail": { "type": "string" },
+    "instance": { "type": "string" },
+    "request_id": { "type": ["string", "null"] },
+    "errors": { "type": "array" }
+  }
+}

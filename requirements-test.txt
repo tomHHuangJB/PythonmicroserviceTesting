@@ -1,0 +1,11 @@
+pytest
+pytest-asyncio
+httpx
+respx
+jsonschema
+locust
+boto3
+psycopg[binary]
+hypothesis
+pytest-html
+PyJWT

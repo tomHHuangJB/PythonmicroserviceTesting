@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "required": ["id", "customer_id", "items", "status", "created_at", "updated_at"],
+  "properties": {
+    "id": { "type": "integer" },
+    "customer_id": { "type": "string" },
+    "status": { "type": "string", "enum": ["CREATED", "CANCELLED"] },
+    "created_at": { "type": "string" },
+    "updated_at": { "type": "string" },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["sku", "qty"],
+        "properties": {
+          "sku": { "type": "string" },
+          "qty": { "type": "integer", "minimum": 1 }
+        }
+      }
+    }
+  }
+}
