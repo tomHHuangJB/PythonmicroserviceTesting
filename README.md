@@ -8,8 +8,9 @@ This repo contains a FastAPI-based "orders-service" and a pytest-driven test fra
 3) Run tests (terminal 2): `make test`
 
 Optional details (if you want more control):
-- Create venv: `python3 -m venv .venv && source .venv/bin/activate`
-- Install deps: `python3 -m pip install -r requirements.txt -r requirements-test.txt`
+- Create venv: `python3 -m venv .venv`
+- Activate venv: `source .venv/bin/activate`
+- Install deps: `python3 -m pip install --upgrade pip && python3 -m pip install -r requirements.txt -r requirements-test.txt`
 - Run service directly: `python -m uvicorn app.main:app --host 0.0.0.0 --port 8001`
 - Run tests directly: `python3 -m pytest`
 - Generate a JWT for local testing: `make token`
@@ -54,7 +55,9 @@ Note: local E2E/perf default to Postgres from docker compose unless `DATABASE_UR
 
 Troubleshooting:
 - `make: pytest: No such file or directory` means the venv is not activated. Run `. .venv/bin/activate` and retry.
-- If `pip` installs fail, ensure you are using Python 3.11+ and rerun `make setup`.
+- If `pip install` fails with `externally-managed-environment`, you are using a Homebrew-managed Python outside the virtual environment. Run `python3 -m venv .venv`, then `source .venv/bin/activate`, and rerun installs with `python3 -m pip ...`. Avoid `--break-system-packages` for this repo.
+- If `source .venv/bin/activate` fails in `zsh` with `defining function based on alias 'deactivate'`, clear the shell alias first with `unalias deactivate 2>/dev/null`, then activate the venv again.
+- If `pip` installs fail for another reason, ensure you are using Python 3.11+ and rerun `make setup`.
 - `docker compose up` fails or Postgres is unreachable: ensure Docker Desktop is running and port `5432` is free.
 - `make postgres` skips tests: confirm `POSTGRES_URL` is exported and the container is healthy.
 - Port conflicts for local services: stop anything using ports `8000` or `9000`, or pass custom ports via the scripts.
